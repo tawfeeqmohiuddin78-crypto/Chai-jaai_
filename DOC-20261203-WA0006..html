@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chai Jaai Staff</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--g:#14352b;--y:#f2a516;--bg:#f7f5ee;--sf:#fff;--tx:#17251f;--ln:#e3e0d3;--mu:#68746e;--ok:#2e8b57;--r:#c8432b}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a16;--sf:#172620;--tx:#eef2ee;--ln:#2a3d35;--mu:#9baba3}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select{font:inherit}
+button{border:0;border-radius:10px;padding:9px 14px;background:var(--g);color:#fff;font-weight:700;cursor:pointer}
+button.y{background:var(--y);color:#2a1d00}button.o{background:transparent;color:var(--tx);border:1px solid var(--ln)}button.d{background:var(--r)}
+input,select{width:100%;padding:9px 11px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--tx)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+.top{background:var(--g);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.top h2{margin:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--sf);border-bottom:1px solid var(--ln)}.tabs button{background:transparent;color:var(--mu);white-space:nowrap}.tabs button.on{background:var(--g);color:#fff}
+.wrap{max-width:1100px;margin:auto;padding:16px}.card{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.kds{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));align-items:start}
+.kot{border-left:6px solid var(--y);margin-bottom:10px}.kot.ready{border-left-color:var(--ok)}.kot.late{border-left-color:var(--r)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--ln)}.tag.new{background:#fde3a6;color:#5a3d00}.tag.preparing{background:#cfe5ff;color:#0c3b73}.tag.ready{background:#c6efd6;color:#0b4a28}.tag.unpaid,.tag.cancelled{background:#f7cdc5;color:#7a1d0e}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid var(--ln);text-align:left}
+.mu{color:var(--mu)}.big{font-size:26px;font-weight:800}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.err{color:var(--r)}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.qrbox>div{background:#fff;padding:8px;border-radius:8px}
+@media print{.top,.tabs,.noprint{display:none}}
+</style></head><body><div id="app"></div>
+<script>
+const app = document.getElementById('app');
+const h = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [a, v] of Object.entries(p)) { if (a === 'class') e.className = v; else if (a.startsWith('on')) e[a] = v; else if (a === 'value') e.value = v; else e.setAttribute(a, v); } k.flat().forEach(c => { if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); }); return e; };
+const inr = n => '₹' + (Math.round(n * 100) / 100);
+let token = sessionStorage.getItem('cj-token'), me = null, tab = '', orders = [], menu = [], staff = [], cfg = null, es = null;
+const ROLE_TABS = { admin: ['orders', 'kitchen', 'menu', 'pay', 'staff', 'settings'], kitchen: ['kitchen', 'menu'], waiter: ['orders', 'pay'], cashier: ['pay', 'orders'] };
+const LABEL = { orders: 'Orders', kitchen: 'Kitchen display', menu: 'Menu', pay: 'Payments', staff: 'Staff', settings: 'Settings' };
+async function call(u, method = 'GET', body) {
+  const r = await fetch(u, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && token) { logout(); throw new Error('Session expired'); }
+  if (!r.ok) throw new Error(j.error || 'Failed'); return j;
+}
+function logout() { sessionStorage.removeItem('cj-token'); token = null; me = null; if (es) es.close(); loginView(); }
+function loginView(msg) {
+  const u = h('input', { placeholder: 'Username', autocomplete: 'username' }), p = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' }), e = h('p', { class: 'err' }, msg || '');
+  const go = async () => { try { const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: u.value, password: p.value }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); token = j.token; sessionStorage.setItem('cj-token', token); start(); } catch (x) { e.textContent = x.message; } };
+  p.onkeydown = ev => { if (ev.key === 'Enter') go(); };
+  app.replaceChildren(h('div', { class: 'wrap', style: 'max-width:380px;padding-top:70px' }, h('h2', {}, 'Staff login'), u, h('div', { style: 'height:8px' }), p, e, h('button', { onclick: go }, 'Log in')));
+}
+async function start() {
+  try { me = await call('/api/me'); cfg = (await (await fetch('/api/public')).json()); await loadAll(); } catch (e) { return loginView(); }
+  const tabs = ROLE_TABS[me.role]; tab = (location.pathname === '/kitchen' && tabs.includes('kitchen')) ? 'kitchen' : tabs[0];
+  connect(); draw();
+}
+async function loadAll() {
+  orders = await call('/api/orders?days=1'); cfg = await (await fetch('/api/public')).json();
+  if (me.role === 'admin' || me.role === 'kitchen') menu = await call('/api/menu');
+  if (me.role === 'admin') staff = await call('/api/staff');
+}
+function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.connect(c.destination); o.frequency.value = 880; o.start(); o.stop(c.currentTime + .25); } catch (e) {} }
+function connect() {
+  if (es) es.close(); es = new EventSource('/api/events?token=' + token);
+  es.addEventListener('order', ev => { const o = JSON.parse(ev.data), i = orders.findIndex(x => x.id === o.id); if (i < 0) { orders.push(o); if (['kitchen', 'waiter', 'admin'].includes(me.role)) beep(); } else orders[i] = o; if (!isTyping()) draw(); });
+  es.addEventListener('refresh', async () => { await loadAll(); if (!isTyping()) draw(); });
+  es.onopen = async () => { try { orders = await call('/api/orders?days=1'); if (!isTyping()) draw(); } catch (e) {} };
+}
+const isTyping = () => ['INPUT', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
+function draw() {
+  const tabs = ROLE_TABS[me.role];
+  const body = { orders: vOrders, kitchen: vKitchen, menu: vMenu, pay: vPay, staff: vStaff, settings: vSettings }[tab]();
+  app.replaceChildren(
+    h('div', { class: 'top' }, h('h2', {}, cfg.settings.name), h('div', { class: 'row' }, h('span', {}, me.name + ' (' + me.role + ')'), h('button', { class: 'y', onclick: () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen() }, 'Full screen'), h('button', { class: 'o', style: 'color:#fff;border-color:#4a7a68', onclick: logout }, 'Log out'))),
+    h('div', { class: 'tabs' }, tabs.map(t => h('button', { class: t === tab ? 'on' : '', onclick: () => { tab = t; draw(); } }, LABEL[t]))),
+    h('div', { class: 'wrap' }, body));
+  if (tab === 'settings') qrs();
+}
+const mins = t => Math.max(0, Math.round((Date.now() - t) / 60000));
+const act = fn => async () => { try { await fn(); } catch (e) { alert(e.message); } };
+const setSt = (id, status) => act(() => call('/api/orders/' + id, 'PATCH', { status }));
+const NEXT = { new: ['preparing', 'Start'], preparing: ['ready', 'Ready'], ready: ['served', 'Serve'] };
+const items = o => o.items.map(i => h('div', {}, i.q + '× ' + i.n));
+function vKitchen() {
+  const col = (s, l) => { const list = orders.filter(o => o.status === s); return h('div', {}, h('h3', {}, l + ' (' + list.length + ')'), list.length ? list.map(o => h('div', { class: 'card kot ' + (s === 'ready' ? 'ready' : mins(o.t) > 15 ? 'late' : '') }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', {}, 'KOT #' + o.id + ' · Table ' + o.table), h('span', { class: 'mu' }, mins(o.t) + ' min')), items(o), o.note ? h('div', { class: 'mu' }, 'Note: ' + o.note) : null, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: setSt(o.id, NEXT[s][0]) }, NEXT[s][1]), h('button', { class: 'o', onclick: () => window.print() }, 'Print')))) : h('p', { class: 'mu' }, 'Nothing here')); };
+  return h('div', { class: 'kds' }, col('new', 'Pending'), col('preparing', 'Preparing'), col('ready', 'Ready'));
+}
+function vOrders() {
+  const list = [...orders].reverse(), ready = orders.filter(o => o.status === 'ready');
+  return h('div', {}, ready.length ? h('div', { class: 'card', style: 'margin-bottom:12px;border-color:var(--ok)' }, h('b', {}, 'Ready to serve: '), ready.map(o => h('button', { class: 'y', style: 'margin:3px', onclick: setSt(o.id, 'served') }, 'Table ' + o.table + ' #' + o.id + ' · Serve'))) : null,
+    h('h3', {}, 'Orders, last 24 hours (' + list.length + ')'),
+    h('div', { class: 'card tbl' }, list.length ? h('table', {}, h('tr', {}, ['#', 'Table', 'Items', 'Total', 'Status', 'Payment', 'Age', ''].map(x => h('th', {}, x))),
+      list.map(o => h('tr', {}, h('td', {}, o.id), h('td', {}, o.table), h('td', {}, o.items.map(i => i.q + '× ' + i.n).join(', ')), h('td', {}, inr(o.total)), h('td', {}, h('span', { class: 'tag ' + o.status }, o.status)), h('td', {}, h('span', { class: 'tag ' + o.pay }, o.pay)), h('td', {}, mins(o.t) + ' min'),
+        h('td', {}, NEXT[o.status] ? h('button', { onclick: setSt(o.id, NEXT[o.status][0]) }, NEXT[o.status][1]) : null, ' ', ['new', 'preparing'].includes(o.status) && ['admin', 'waiter', 'cashier'].includes(me.role) ? h('button', { class: 'd', onclick: () => { if (confirm('Cancel order #' + o.id + '?')) setSt(o.id, 'cancelled')(); } }, 'Cancel') : null)))) : h('p', { class: 'mu' }, 'No orders yet.')));
+}
+function vPay() {
+  const live = orders.filter(o => o.status !== 'cancelled'), up = live.filter(o => o.pay === 'unpaid'), pd = live.filter(o => o.pay === 'paid'), by = x => pd.filter(o => o.method === x).reduce((a, o) => a + o.total, 0);
+  const stat = (l, v) => h('div', { class: 'card' }, h('div', { class: 'mu' }, l), h('div', { class: 'big' }, inr(v)));
+  return h('div', {}, h('div', { class: 'grid' }, stat('Collected', pd.reduce((a, o) => a + o.total, 0)), stat('Cash', by('Cash')), stat('UPI', by('UPI')), stat('Card', by('Card')), stat('Unpaid', up.reduce((a, o) => a + o.total, 0))),
+    h('h3', { style: 'margin-top:18px' }, 'Unpaid bills (' + up.length + ')'),
+    up.length ? up.map(o => h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, '#' + o.id + ' · Table ' + o.table + ' · ' + inr(o.total)), h('div', { class: 'mu' }, 'Sub ' + inr(o.sub) + ' + GST ' + inr(o.gst)), h('div', { class: 'row', style: 'margin-top:8px' }, ['Cash', 'UPI', 'Card'].map(mth => h('button', { onclick: act(() => call('/api/orders/' + o.id, 'PATCH', { pay: 'paid', method: mth })) }, 'Paid by ' + mth)), h('button', { class: 'o', onclick: () => window.print() }, 'Print bill')))) : h('p', { class: 'mu' }, 'All bills are paid.'),
+    h('p', { class: 'mu' }, 'Customers see a UPI pay button when a UPI ID is set in Settings. Confirm the payment in your UPI app, then mark it paid here.'));
+}
+function vMenu() {
+  const admin = me.role === 'admin';
+  const f = { id: null, name: h('input', { placeholder: 'Item name' }), cat: h('input', { placeholder: 'Category' }), price: h('input', { type: 'number', placeholder: 'Price' }), desc: h('input', { placeholder: 'Short description' }), veg: h('select', {}, h('option', { value: '1' }, 'Veg'), h('option', { value: '0' }, 'Non-veg')) };
+  const save = act(async () => { await call('/api/menu', 'POST', { id: f.id, name: f.name.value, cat: f.cat.value, price: f.price.value, desc: f.desc.value, veg: f.veg.value === '1' }); menu = await call('/api/menu'); draw(); });
+  return h('div', {}, admin ? h('div', { class: 'card', style: 'margin-bottom:12px' }, h('b', {}, 'Add or edit an item'), h('div', { class: 'grid' }, f.name, f.cat, f.price, f.desc, f.veg), h('button', { class: 'y', style: 'margin-top:10px', onclick: save }, 'Save item')) : null,
+    h('div', { class: 'card tbl' }, h('table', {}, h('tr', {}, ['Item', 'Category', 'Price', 'Type', 'Available', ''].map(x => h('th', {}, x))),
+      menu.map(m => h('tr', {}, h('td', {}, m.name), h('td', {}, m.cat), h('td', {}, inr(m.price)), h('td', {}, m.veg ? 'Veg' : 'Non-veg'),
+        h('td', {}, h('button', { class: m.on ? '' : 'o', onclick: act(async () => { await call('/api/menu/toggle', 'POST', { id: m.id }); menu = await call('/api/menu'); draw(); }) }, m.on ? 'On' : 'Off')),
+        h('td', {}, admin ? [h('button', { class: 'o', onclick: () => { f.id = m.id; f.name.value = m.name; f.cat.value = m.cat; f.price.value = m.price; f.desc.value = m.desc || ''; f.veg.value = m.veg ? '1' : '0'; window.scrollTo(0, 0); } }, 'Edit'), ' ', h('button', { class: 'd', onclick: () => { if (confirm('Delete ' + m.name + '?')) act(async () => { await call('/api/menu/' + m.id, 'DELETE'); menu = await call('/api/menu'); draw(); })(); } }, 'Delete')] : null))))));
+}
+function vStaff() {
+  const n = h('input', { placeholder: 'Full name' }), u = h('input', { placeholder: 'Username', autocapitalize: 'none' }), p = h('input', { type: 'password', placeholder: 'Password (6+)' }), r = h('select', {}, ['waiter', 'kitchen', 'cashier', 'admin'].map(x => h('option', {}, x)));
+  return h('div', {}, h('div', { class: 'card', style: 'margin-bottom:12px' }, h('b', {}, 'Add staff'), h('div', { class: 'grid' }, n, u, p, r), h('button', { class: 'y', style: 'margin-top:10px', onclick: act(async () => { await call('/api/staff', 'POST', { name: n.value, user: u.value, password: p.value, role: r.value }); staff = await call('/api/staff'); draw(); }) }, 'Add staff')),
+    staff.map(s => h('div', { class: 'card row', style: 'margin-bottom:8px;justify-content:space-between' }, h('div', {}, h('b', {}, s.name), ' ', h('span', { class: 'tag' }, s.role), h('div', { class: 'mu' }, 'Username: ' + s.user)), h('button', { class: 'd', onclick: () => { if (confirm('Remove ' + s.name + '?')) act(async () => { await call('/api/staff/' + s.id, 'DELETE'); staff = await call('/api/staff'); draw(); })(); } }, 'Remove'))));
+}
+function vSettings() {
+  const S = cfg.settings, f = { name: h('input', { value: S.name }), wa: h('input', { value: S.wa }), gst: h('input', { type: 'number', value: S.gst }), upi: h('input', { value: S.upi, placeholder: 'yourname@bank' }), tables: h('input', { type: 'number', value: S.tables }) };
+  const pw = h('input', { type: 'password', placeholder: 'New password (6+)' });
+  return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Restaurant settings'), ...[['Restaurant name', 'name'], ['WhatsApp number (10 digits)', 'wa'], ['GST %', 'gst'], ['UPI ID', 'upi'], ['Number of tables', 'tables']].flatMap(([l, k]) => [h('label', {}, l), f[k]]),
+    h('button', { class: 'y', style: 'margin-top:12px', onclick: act(async () => { await call('/api/settings', 'PUT', Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]))); await loadAll(); draw(); }) }, 'Save settings')),
+    h('div', { class: 'card', style: 'margin-top:12px' }, h('h3', {}, 'Change my password'), pw, h('button', { style: 'margin-top:8px', onclick: act(async () => { await call('/api/password', 'POST', { password: pw.value }); pw.value = ''; alert('Password changed'); }) }, 'Change password')),
+    h('h3', { style: 'margin:18px 0 6px' }, 'Table QR codes and NFC links'), h('p', { class: 'mu' }, 'Print the QR codes for the tables. For NFC, write the same link as a URL on an NFC tag.'),
+    h('button', { class: 'o noprint', onclick: () => window.print() }, 'Print QR codes'), h('div', { class: 'grid', id: 'qrs', style: 'margin-top:12px' }));
+}
+function qrs() {
+  const box = document.getElementById('qrs'); if (!box) return;
+  for (let i = 1; i <= cfg.settings.tables; i++) {
+    const url = location.origin + '/t/' + i, q = h('div', {}), d = h('div', { class: 'card qrbox' }, h('b', {}, 'Table ' + i), q, h('small', { class: 'mu' }, url)); box.append(d);
+    try { new QRCode(q, { text: url, width: 128, height: 128 }); } catch (e) { q.textContent = 'QR library not loaded'; }
+  }
+}
+setInterval(() => { if (me && ['kitchen', 'orders'].includes(tab) && !isTyping()) draw(); }, 30000);
+token ? start() : loginView();
+</script></body></html>
