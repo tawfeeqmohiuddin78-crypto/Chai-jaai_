@@ -1,0 +1,8 @@
+{
+  "name": "chai-jaai-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QR/NFC restaurant ordering with live kitchen display",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js", "test": "node test.js" }
+}
